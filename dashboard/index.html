@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Sensor IoT Kafka</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #f3f4f6;
+      color: #1f2937;
+      line-height: 1.5;
+      padding: 20px;
+    }
+
+    .wadah {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .kartu {
+      background-color: #ffffff;
+      border-radius: 10px;
+      padding: 18px 20px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .judul {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #111827;
+    }
+
+    .subjudul {
+      font-size: 0.875rem;
+      color: #6b7280;
+      margin-top: 2px;
+    }
+
+    .info-status {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.9rem;
+    }
+
+    .waktu-update {
+      color: #4b5563;
+    }
+
+    .lencana-status {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.85rem;
+      background-color: #f3f4f6;
+      color: #6b7280;
+    }
+
+    .lencana-status.live {
+      background-color: #dcfce7;
+      color: #166534;
+    }
+
+    .lencana-status.mati {
+      background-color: #fee2e2;
+      color: #991b1b;
+    }
+
+    /* Grid responsif untuk kartu tiap sensor */
+    .grid-sensor {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+
+    .nama-sensor {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #111827;
+      margin-bottom: 10px;
+    }
+
+    .nilai-utama {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+
+    .label-metrik {
+      font-size: 0.8rem;
+      color: #6b7280;
+      display: block;
+    }
+
+    .angka-suhu {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: #111827;
+    }
+
+    .angka-suhu.panas {
+      color: #dc2626;
+    }
+
+    .angka-kelembapan {
+      font-size: 1.25rem;
+      font-weight: 600;
+      color: #2563eb;
+    }
+
+    .waktu-sensor {
+      font-size: 0.8rem;
+      color: #6b7280;
+      border-top: 1px solid #f3f4f6;
+      padding-top: 8px;
+      margin-top: 6px;
+    }
+
+    .judul-bagian {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: #111827;
+      margin-bottom: 12px;
+    }
+
+    .wadah-grafik {
+      position: relative;
+      height: 300px;
+      width: 100%;
+    }
+
+    .daftar-alert {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .item-alert {
+      background-color: #fef2f2;
+      color: #991b1b;
+      border-left: 4px solid #dc2626;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+
+    .kosong {
+      color: #6b7280;
+      font-size: 0.9rem;
+    }
+
+    @media (max-width: 600px) {
+      body {
+        padding: 12px;
+      }
+
+      .wadah-grafik {
+        height: 240px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="wadah">
+    <header class="kartu header">
+      <div>
+        <h1 class="judul">Dashboard Sensor IoT (Kafka)</h1>
+        <p class="subjudul">Pemantauan suhu dan kelembapan real-time (data simulasi)</p>
+      </div>
+      <div class="info-status">
+        <span id="waktu-update" class="waktu-update">Diperbarui: -</span>
+        <span id="status-live" class="lencana-status mati">&#9679; tidak ada data</span>
+      </div>
+    </header>
+
+    <section id="daftar-sensor" class="grid-sensor">
+      <div class="kartu kosong">Menunggu data sensor...</div>
+    </section>
+
+    <section class="kartu">
+      <h2 class="judul-bagian">Grafik Suhu Sensor (60 Data Terakhir)</h2>
+      <div class="wadah-grafik">
+        <canvas id="grafik-suhu"></canvas>
+      </div>
+    </section>
+
+    <section class="kartu">
+      <h2 class="judul-bagian">Daftar Alert (Suhu &gt; 35&deg;C)</h2>
+      <ul id="daftar-alert" class="daftar-alert">
+        <li class="kosong">Belum ada alert</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    const PALET_WARNA = ["#2563eb", "#16a34a", "#ea580c", "#7c3aed", "#db2777"];
+    const elemenUpdate = document.getElementById("waktu-update");
+    const elemenStatus = document.getElementById("status-live");
+    const elemenSensor = document.getElementById("daftar-sensor");
+    const elemenAlert = document.getElementById("daftar-alert");
+
+    // Inisialisasi grafik garis Chart.js
+    const konteksGrafik = document.getElementById("grafik-suhu").getContext("2d");
+    const grafikSuhu = new Chart(konteksGrafik, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: {
+          mode: "index",
+          intersect: false,
+        },
+        scales: {
+          y: {
+            title: {
+              display: true,
+              text: "Suhu (°C)",
+            },
+          },
+          x: {
+            title: {
+              display: true,
+              text: "Waktu",
+            },
+          },
+        },
+      },
+    });
+
+    function aturStatus(aktif) {
+      if (aktif) {
+        elemenStatus.textContent = "● live";
+        elemenStatus.className = "lencana-status live";
+      } else {
+        elemenStatus.textContent = "● tidak ada data";
+        elemenStatus.className = "lencana-status mati";
+      }
+    }
+
+    function renderKartuSensor(dataSensor) {
+      elemenSensor.textContent = "";
+      const daftarNama = Object.keys(dataSensor || {}).sort();
+
+      if (daftarNama.length === 0) {
+        const pesanKosong = document.createElement("div");
+        pesanKosong.className = "kartu kosong";
+        pesanKosong.textContent = "Belum ada data sensor yang diterima.";
+        elemenSensor.appendChild(pesanKosong);
+        return;
+      }
+
+      for (const nama of daftarNama) {
+        const info = dataSensor[nama];
+        const kartu = document.createElement("article");
+        kartu.className = "kartu";
+
+        const judul = document.createElement("h3");
+        judul.className = "nama-sensor";
+        judul.textContent = nama;
+
+        const barisMetrik = document.createElement("div");
+        barisMetrik.className = "nilai-utama";
+
+        const blokSuhu = document.createElement("div");
+        const labelSuhu = document.createElement("span");
+        labelSuhu.className = "label-metrik";
+        labelSuhu.textContent = "Suhu";
+        const nilaiSuhu = document.createElement("span");
+        nilaiSuhu.className = info.suhu > 35 ? "angka-suhu panas" : "angka-suhu";
+        nilaiSuhu.textContent = `${info.suhu} °C`;
+        blokSuhu.append(labelSuhu, nilaiSuhu);
+
+        const blokKelembapan = document.createElement("div");
+        const labelKelembapan = document.createElement("span");
+        labelKelembapan.className = "label-metrik";
+        labelKelembapan.textContent = "Kelembapan";
+        const nilaiKelembapan = document.createElement("span");
+        nilaiKelembapan.className = "angka-kelembapan";
+        nilaiKelembapan.textContent = `${info.kelembapan} %`;
+        blokKelembapan.append(labelKelembapan, nilaiKelembapan);
+
+        barisMetrik.append(blokSuhu, blokKelembapan);
+
+        const waktu = document.createElement("div");
+        waktu.className = "waktu-sensor";
+        waktu.textContent = `Pembaruan sensor: ${info.waktu || "-"}`;
+
+        kartu.append(judul, barisMetrik, waktu);
+        elemenSensor.appendChild(kartu);
+      }
+    }
+
+    function renderGrafik(riwayat) {
+      const daftarNama = Object.keys(riwayat || {}).sort();
+      if (daftarNama.length === 0) {
+        grafikSuhu.data.labels = [];
+        grafikSuhu.data.datasets = [];
+        grafikSuhu.update("none");
+        return;
+      }
+
+      // Gabungkan label waktu unik secara berurutan agar semua garis sejajar
+      const labelGabungan = [];
+      const sudahAda = new Set();
+      for (const nama of daftarNama) {
+        for (const titik of riwayat[nama] || []) {
+          if (!sudahAda.has(titik.waktu)) {
+            sudahAda.add(titik.waktu);
+            labelGabungan.push(titik.waktu);
+          }
+        }
+      }
+      labelGabungan.sort();
+
+      const datasets = daftarNama.map((nama, indeks) => {
+        const petaNilai = new Map(
+          (riwayat[nama] || []).map((titik) => [titik.waktu, titik.suhu])
+        );
+        const warna = PALET_WARNA[indeks % PALET_WARNA.length];
+
+        return {
+          label: nama,
+          data: labelGabungan.map((waktu) =>
+            petaNilai.has(waktu) ? petaNilai.get(waktu) : null
+          ),
+          borderColor: warna,
+          backgroundColor: warna,
+          borderWidth: 2,
+          pointRadius: 2,
+          tension: 0.25,
+          spanGaps: true,
+        };
+      });
+
+      grafikSuhu.data.labels = labelGabungan;
+      grafikSuhu.data.datasets = datasets;
+      grafikSuhu.update("none");
+    }
+
+    function renderAlert(daftarAlert) {
+      elemenAlert.textContent = "";
+
+      if (!Array.isArray(daftarAlert) || daftarAlert.length === 0) {
+        const kosong = document.createElement("li");
+        kosong.className = "kosong";
+        kosong.textContent = "Belum ada alert";
+        elemenAlert.appendChild(kosong);
+        return;
+      }
+
+      for (const teks of daftarAlert) {
+        const item = document.createElement("li");
+        item.className = "item-alert";
+        item.textContent = teks;
+        elemenAlert.appendChild(item);
+      }
+    }
+
+    async function muatData() {
+      try {
+        const respon = await fetch(`data.json?t=${Date.now()}`, {
+          cache: "no-store",
+        });
+        if (!respon.ok) {
+          throw new Error(`HTTP ${respon.status}`);
+        }
+
+        const data = await respon.json();
+        const adaSensor = data.sensor && Object.keys(data.sensor).length > 0;
+
+        elemenUpdate.textContent = `Diperbarui: ${data.diperbarui || "-"}`;
+        aturStatus(Boolean(adaSensor));
+        renderKartuSensor(data.sensor);
+        renderGrafik(data.riwayat);
+        renderAlert(data.alert);
+      } catch (_err) {
+        aturStatus(false);
+      }
+    }
+
+    // Ambil data saat halaman dibuka, lalu ulangi setiap 2 detik
+    muatData();
+    setInterval(muatData, 2000);
+  </script>
+</body>
+</html>
